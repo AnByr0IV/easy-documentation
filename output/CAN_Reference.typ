@@ -116,6 +116,16 @@
 // Configure text processing and additional header content
 
 
+#set page(
+  header: context {
+    if counter(page).get().first() > 1 {
+      align(right)[
+        image("docs/assets/MNR_logo.jpg", width: 18mm)
+      ]
+    }
+  }
+)
+
 // Configure the document layout and metadata
 #show: doc => conf(
   title: [CAN Reference Manual],
