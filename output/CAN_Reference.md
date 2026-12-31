@@ -1,7 +1,7 @@
 # CAN Reference
 
 
-<!-- Source: project_a\can_guide.md -->
+<!-- Source: project_a/can_guide.md -->
 
 # Project A
 
@@ -25,7 +25,7 @@ This is the CAN documentation for Project A.
 ---
 
 
-<!-- Source: project_b\can_guide.md -->
+<!-- Source: project_b/can_guide.md -->
 
 # Project B
 
