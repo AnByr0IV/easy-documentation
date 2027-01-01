@@ -4,8 +4,8 @@ name: Build CAN Reference
 on:
   push:
     tags:
-      - 'arch-20*-v*'
-      - 'urc-20*-v*'
+      - 'ARCh-20*-v*'
+      - 'URC-20*-v*'
 
 permissions:
   contents: write
