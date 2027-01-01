@@ -1,4 +1,11 @@
-guides:
-- project_a/can_guide.md
-- project_b/can_guide.md
-- project_c/can_guide.md
+projects:
+- name: Project A
+  common: project_a/can_guide.md
+  arch: project_a/can_guide_arch.md
+- name: Project B
+  common: project_b/can_guide.md
+  urc: project_b/can_guide_urc.md
+- name: Project C
+  common: project_c/can_guide.md
+- name: Project D
+  urc: project_d/can_guide_urc.md

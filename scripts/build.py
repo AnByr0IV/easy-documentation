@@ -16,134 +16,234 @@ TEMPLATE_FILE = ROOT_DIR / "docs" / "template.typ"
 
 OUTPUT_DIR = ROOT_DIR / "output"
 
-GUIDE_FILENAME = "can_guide.md"
-
-VARIANT_GUIDES = {
-    "arch": "can_guide_arch.md",
-    "urc": "can_guide_urc.md",
+GUIDE_FILENAMES = {
+    "can_guide.md": "common",
+    "can_guide_arch.md": "arch",
+    "can_guide_urc.md": "urc",
 }
 
+EXCLUDED_DIRS = {
+    ".git",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "output",
+}
 
-# Discover shared CAN guides
+# Discover guides
 def discover_guides():
-    """Find all shared can_guide.md files in the repository."""
+    """Find all recognised guide files in the repository."""
 
-    guides = []
+    discovered = {}
 
-    for path in ROOT_DIR.rglob(GUIDE_FILENAME):
-        relative_path = path.relative_to(ROOT_DIR)
+    for filename, variant in GUIDE_FILENAMES.items():
+        for guide in ROOT_DIR.rglob(filename):
 
-        # Ignore generated output and Git internals.
-        if "output" in relative_path.parts or ".git" in relative_path.parts:
-            continue
+            # Ignore guides inside excluded or hidden directories.
+            relative_path = guide.relative_to(ROOT_DIR)
 
-        guides.append(relative_path.as_posix())
-
-    return sorted(guides)
-
-
-# Discover variant-specific guide
-def discover_variant_guides(variants):
-    """Find the additional Markdown guides for the selected variants."""
-
-    guides = []
-
-    for variant in variants:
-        filename = VARIANT_GUIDES[variant]
-        matches = []
-
-        for path in ROOT_DIR.rglob(filename):
-            relative_path = path.relative_to(ROOT_DIR)
-
-            if "output" in relative_path.parts or ".git" in relative_path.parts:
+            if any(
+                part.startswith(".") or part in EXCLUDED_DIRS
+                for part in relative_path.parts
+            ):
                 continue
 
-            matches.append(relative_path.as_posix())
+            project_dir = relative_path.parent.as_posix()
 
-        if not matches:
-            raise FileNotFoundError(
-                f"No {filename} found for the '{variant}' variant."
+            discovered.setdefault(project_dir, {})[variant] = (
+                relative_path.as_posix()
             )
 
-        if len(matches) > 1:
-            raise ValueError(
-                f"Multiple {filename} files found:\n"
-                + "\n".join(matches)
-                + "\nExpected exactly one."
-            )
+    return discovered
 
-        guides.append(matches[0])
-
-    return guides
-
-
-# Synchronise shared guide ordering
-def synchronise_guide_order(discovered_guides):
+# Synchronise guide-order.yaml
+def sync_guide_order():
     """
-    Synchronise guide-order.yaml with discovered shared guides.
+    Discover guides and add any missing entries to guide-order.yaml.
 
-    - Preserve the order of existing guides.
-    - Remove guides that no longer exist.
-    - Append newly discovered guides alphabetically.
-    - Reject duplicate entries.
+    Existing project names and ordering are preserved.
+    New projects are appended in alphabetical directory order.
     """
 
-    if ORDER_FILE.exists():
+    if ORDER_FILE.is_file():
         with ORDER_FILE.open("r", encoding="utf-8") as file:
             config = yaml.safe_load(file) or {}
-
-        if not isinstance(config, dict):
-            raise ValueError("Guide order YAML must contain a mapping.")
-
-        ordered_guides = config.get("guides", [])
-
-        if not isinstance(ordered_guides, list):
-            raise ValueError("'guides' must be a YAML list.")
-
     else:
-        ordered_guides = []
+        config = {}
 
-    # Validate existing entries.
-    if any(not isinstance(guide, str) for guide in ordered_guides):
-        raise ValueError("Every guide entry must be a string.")
+    if not isinstance(config, dict):
+        raise ValueError("Guide configuration must be a YAML mapping.")
 
-    if len(ordered_guides) != len(set(ordered_guides)):
-        raise ValueError("Duplicate guides found in guide-order.yaml.")
+    projects = config.setdefault("projects", [])
 
-    # Keep only guides that still exist.
-    discovered_set = set(discovered_guides)
+    if not isinstance(projects, list):
+        raise ValueError("'projects' must be a YAML list.")
 
-    ordered_guides = [
-        guide for guide in ordered_guides
-        if guide in discovered_set
-    ]
+    discovered = discover_guides()
 
-    # Append newly discovered guides.
-    existing_set = set(ordered_guides)
+    # Map existing project directories to their YAML entries.
+    project_lookup = {}
 
-    new_guides = [
-        guide for guide in discovered_guides
-        if guide not in existing_set
-    ]
+    for project in projects:
+        if not isinstance(project, dict):
+            raise ValueError("Every project must be a YAML mapping.")
 
-    ordered_guides.extend(new_guides)
+        if not isinstance(project.get("name"), str):
+            raise ValueError("Every project must have a valid name.")
 
-    # Save updated ordering.
+        for variant in GUIDE_FILENAMES.values():
+            guide_path = project.get(variant)
+
+            if guide_path is None:
+                continue
+
+            if not isinstance(guide_path, str):
+                raise ValueError(
+                    f"Invalid '{variant}' guide for {project['name']}."
+                )
+
+            project_dir = Path(guide_path).parent.as_posix()
+
+            existing = project_lookup.get(project_dir)
+
+            if existing is not None and existing is not project:
+                raise ValueError(
+                    f"Multiple YAML projects refer to directory: "
+                    f"{project_dir}"
+                )
+
+            project_lookup[project_dir] = project
+
+    # Add discovered guides to their corresponding projects.
+    additions = []
+
+    for project_dir in sorted(discovered):
+        guides = discovered[project_dir]
+
+        project = project_lookup.get(project_dir)
+
+        if project is None:
+            directory_name = Path(project_dir).name
+
+            project_name = directory_name.replace("_", " ").replace(
+                "-", " "
+            ).title()
+
+            project = {"name": project_name}
+            projects.append(project)
+            project_lookup[project_dir] = project
+
+            additions.append(f"New project: {project_name}")
+
+        for variant in ("common", "arch", "urc"):
+            guide_path = guides.get(variant)
+
+            if guide_path is None:
+                continue
+
+            configured_path = project.get(variant)
+
+            if configured_path is None:
+                project[variant] = guide_path
+                additions.append(f"Added {variant}: {guide_path}")
+
+            elif configured_path != guide_path:
+                raise ValueError(
+                    f"Conflicting '{variant}' guides for "
+                    f"{project['name']}:\n"
+                    f"  YAML: {configured_path}\n"
+                    f"  Found: {guide_path}"
+                )
+
+    # Save the synchronised configuration.
     ORDER_FILE.parent.mkdir(parents=True, exist_ok=True)
 
     with ORDER_FILE.open("w", encoding="utf-8") as file:
         yaml.safe_dump(
-            {"guides": ordered_guides},
+            config,
             file,
             sort_keys=False,
             allow_unicode=True,
         )
 
-    print(f"Shared guide ordering synchronised: {len(ordered_guides)} guides.")
-    print(f"New guides added: {len(new_guides)}")
+    if additions:
+        print("\nGuide configuration updated:")
+        for addition in additions:
+            print(f"  + {addition}")
+    else:
+        print("\nGuide configuration already up to date.")
+
+    return projects
+
+# Validate project configuration
+def load_projects():
+    """Validate the synchronised project configuration."""
+
+    projects = sync_guide_order()
+
+    seen_paths = set()
+
+    for project in projects:
+        if not any(
+            project.get(variant)
+            for variant in ("common", "arch", "urc")
+        ):
+            raise ValueError(
+                f"Project '{project['name']}' has no configured guides."
+            )
+
+        for variant in ("common", "arch", "urc"):
+            guide_path = project.get(variant)
+
+            if guide_path is None:
+                continue
+
+            if guide_path in seen_paths:
+                raise ValueError(
+                    f"Guide assigned more than once: {guide_path}"
+                )
+
+            seen_paths.add(guide_path)
+
+            guide = ROOT_DIR / guide_path
+
+            if not guide.is_file():
+                raise FileNotFoundError(
+                    f"Missing guide for {project['name']}: {guide_path}"
+                )
+
+    return projects
+
+# Determine document composition
+def get_ordered_guides(projects, variant):
+    """
+    Generate document order by project:
+
+    Common -> ARCH -> URC
+
+    Common guides are included in both variant builds.
+    """
+
+    ordered_guides = []
+
+    for project in projects:
+        for guide_variant in ("common", variant):
+            if guide_variant == "all":
+                continue
+
+            guide_path = project.get(guide_variant)
+
+            if guide_path and guide_path not in ordered_guides:
+                ordered_guides.append(guide_path)
+
+        if variant == "all":
+            for guide_variant in ("arch", "urc"):
+                guide_path = project.get(guide_variant)
+
+                if guide_path and guide_path not in ordered_guides:
+                    ordered_guides.append(guide_path)
 
     return ordered_guides
-
 
 # Rebase image paths
 def rebase_image_paths(markdown, guide_path):
@@ -156,11 +256,11 @@ def rebase_image_paths(markdown, guide_path):
     def replace_path(match):
         image_path = match.group(2)
 
-        # Leave absolute URLs and absolute paths unchanged.
-        if image_path.startswith(("http://", "https://", "data:", "/", "#")):
+        if image_path.startswith(
+            ("http://", "https://", "data:", "/", "#")
+        ):
             return match.group(0)
 
-        # Convert guide-relative paths into repository-relative paths.
         image_path = image_path.removeprefix("./")
 
         image_path = posixpath.normpath(
@@ -172,39 +272,28 @@ def rebase_image_paths(markdown, guide_path):
     return pattern.sub(replace_path, markdown)
 
 # Collate guides
-def collate_guides(ordered_guides, variant_guides, output_md):
-    """Combine shared guides and selected variant-specific guides."""
+def collate_guides(ordered_guides, output_md):
+    """Combine guides according to the configured project ordering."""
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
-    # Shared guides always come first, followed by selected variants.
-    all_guides = ordered_guides + variant_guides
 
     with output_md.open("w", encoding="utf-8") as master:
         master.write("# CAN Reference\n\n")
 
-        for guide_path in all_guides:
+        for guide_path in ordered_guides:
             guide = ROOT_DIR / guide_path
-
-            if not guide.is_file():
-                raise FileNotFoundError(f"Missing CAN guide: {guide_path}")
 
             print(f"Adding: {guide_path}")
 
             markdown = guide.read_text(encoding="utf-8")
-
-            # Rebase image paths for the combined document.
             markdown = rebase_image_paths(markdown, guide_path)
 
             master.write(f"\n<!-- Source: {guide_path} -->\n\n")
             master.write(markdown)
-
             master.write("\n\n```{=typst}\n#pagebreak()\n```\n\n")
 
-    print(f"Collated {len(all_guides)} guides.")
+    print(f"Collated {len(ordered_guides)} guides.")
     print(f"Markdown output: {output_md}")
-
-    return all_guides
 
 # Generate PDF using Pandoc and Typst
 def generate_pdf(output_md, output_pdf):
@@ -228,9 +317,7 @@ def generate_pdf(output_md, output_pdf):
 
     print(f"PDF generated: {output_pdf}")
 
-# ---------------------------------------------------------------------------- #
-#                                     Main                                     #
-# ---------------------------------------------------------------------------- #
+# Main
 def main():
     parser = argparse.ArgumentParser(
         description="Build the CAN Reference documentation."
@@ -241,60 +328,46 @@ def main():
     variant_group.add_argument(
         "--arch",
         action="store_true",
-        help="Build the ARCH documentation only."
+        help="Build the ARCH documentation."
     )
 
     variant_group.add_argument(
         "--urc",
         action="store_true",
-        help="Build the URC documentation only."
+        help="Build the URC documentation."
     )
 
     args = parser.parse_args()
 
-    # No argument means include both variants.
     if args.arch:
-        variants = ["arch"]
+        variant = "arch"
     elif args.urc:
-        variants = ["urc"]
+        variant = "urc"
     else:
-        variants = ["arch", "urc"]
+        variant = "all"
 
-    variant_guides = discover_variant_guides(variants)
-
-    variant_name = (
-        variants[0].upper()
-        if len(variants) == 1
-        else "ALL"
-    )
+    variant_name = variant.upper()
 
     print(f"\nBuilding CAN Reference: {variant_name}\n")
 
-    # Discover and synchronise common guides.
-    discovered_guides = discover_guides()
-    ordered_guides = synchronise_guide_order(discovered_guides)
+    projects = load_projects()
+    ordered_guides = get_ordered_guides(projects, variant)
 
-    print(f"Shared guides: {len(ordered_guides)}")
+    if not ordered_guides:
+        raise ValueError(
+            f"No guides found for the {variant_name} build."
+        )
 
-    for guide in variant_guides:
-        print(f"Variant guide: {guide}")
+    print(f"\nProjects configured: {len(projects)}")
+    print(f"Guides included: {len(ordered_guides)}")
 
-    # Generate output filenames.
     output_md = OUTPUT_DIR / f"CAN_Reference_{variant_name}.md"
     output_pdf = OUTPUT_DIR / f"CAN_Reference_{variant_name}.pdf"
 
-    # Collate shared and variant-specific guides.
-    collate_guides(
-        ordered_guides,
-        variant_guides,
-        output_md
-    )
-
-    # Compile PDF.
+    collate_guides(ordered_guides, output_md)
     generate_pdf(output_md, output_pdf)
 
     print(f"\n{variant_name} documentation build completed successfully.\n")
-
 
 if __name__ == "__main__":
     main()

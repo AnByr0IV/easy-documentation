@@ -55,6 +55,15 @@ This is the CAN documentation for Project B.
 ```
 
 
+<!-- Source: project_b/can_guide_urc.md -->
+
+
+
+```{=typst}
+#pagebreak()
+```
+
+
 <!-- Source: project_c/can_guide.md -->
 
 # Project C
@@ -66,9 +75,9 @@ Hello!
 ```
 
 
-<!-- Source: project_b/can_guide_urc.md -->
+<!-- Source: project_d/can_guide_urc.md -->
 
-
+# Project D!
 
 ```{=typst}
 #pagebreak()

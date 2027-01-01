@@ -27,6 +27,15 @@ This is the CAN documentation for Project A.
 ```
 
 
+<!-- Source: project_a/can_guide_arch.md -->
+
+
+
+```{=typst}
+#pagebreak()
+```
+
+
 <!-- Source: project_b/can_guide.md -->
 
 # Project B
@@ -55,29 +64,20 @@ This is the CAN documentation for Project B.
 ```
 
 
+<!-- Source: project_b/can_guide_urc.md -->
+
+
+
+```{=typst}
+#pagebreak()
+```
+
+
 <!-- Source: project_c/can_guide.md -->
 
 # Project C
 
 Hello!
-
-```{=typst}
-#pagebreak()
-```
-
-
-<!-- Source: project_a/can_guide_arch.md -->
-
-
-
-```{=typst}
-#pagebreak()
-```
-
-
-<!-- Source: project_b/can_guide_urc.md -->
-
-
 
 ```{=typst}
 #pagebreak()
