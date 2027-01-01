@@ -4,6 +4,7 @@ import argparse
 import posixpath
 import re
 import subprocess
+import os
 
 import yaml
 
@@ -27,7 +28,22 @@ EXCLUDED_DIRS = {
     ".venv",
     "venv",
     "__pycache__",
+    "nbproject",
+    "mcc_generated_files",
+    ".vscode",
+    "cmake",
+    "_build",
+    "build",
+    "dist",
+    "CMakeFiles",
+    "queuelogs",
+    "logs",
+    "binary_dumps",
     "output",
+    "node_modules",
+    "target",
+    "vendor",
+    "dotfiles",
 }
 
 # Discover guides
