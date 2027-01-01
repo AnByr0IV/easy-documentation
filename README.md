@@ -9,3 +9,7 @@ This repo is a proof of concept to enable documentation regarding CAN reference 
 [**Download the latest CAN Reference (PDF)**](https://github.com/AnByr0IV/easy-documentation/releases/latest/download/CAN_Reference.pdf)
 
 The compiled documentation is distributed through GitHub Releases.
+
+[![View CAN Reference](docs/assets/MNR_logo.jpg)](https://github.com/AnByr0IV/easy-documentation/releases/latest/download/CAN_Reference.pdf)
+
+[**View the CAN Reference (PDF)**](https://github.com/AnByr0IV/easy-documentation/releases/latest/download/CAN_Reference.pdf)
