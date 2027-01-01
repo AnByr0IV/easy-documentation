@@ -6,16 +6,11 @@ This repo is a proof of concept to enable documentation regarding CAN reference 
 
 ## Documentation
 
-[**Download the latest CAN Reference (PDF)**](https://github.com/AnByr0IV/easy-documentation/releases/latest/download/CAN_Reference.pdf)
+The CAN Reference is maintained in two variants:
 
-The compiled documentation is distributed through GitHub Releases.
+| Guide | Download |
+|---|---|
+| **ARCH** | [Download ARCH CAN Reference (PDF)](https://github.com/AnByr0IV/easy-documentation/releases/download/arch-latest/CAN_Reference_ARCH.pdf) |
+| **URC** | [Download URC CAN Reference (PDF)](https://github.com/AnByr0IV/easy-documentation/releases/download/urc-latest/CAN_Reference_URC.pdf) |
 
-[![View CAN Reference](docs/assets/MNR_logo.jpg)](https://github.com/AnByr0IV/easy-documentation/releases/latest/download/CAN_Reference.pdf)
-
-[**View the CAN Reference (PDF)**](https://github.com/AnByr0IV/easy-documentation/releases/latest/download/CAN_Reference.pdf)
-
-<iframe
-    src="output/CAN_Reference.pdf"
-    width="100%"
-    height="800px">
-</iframe>
+For previous versions, see [GitHub Releases](https://github.com/AnByr0IV/easy-documentation/releases).
