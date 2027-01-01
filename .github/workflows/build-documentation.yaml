@@ -4,8 +4,8 @@ name: Build CAN Reference
 on:
   push:
     tags:
-      - 'arch-v*'
-      - 'urc-v*'
+      - 'arch-20*-v*'
+      - 'urc-20*-v*'
 
 permissions:
   contents: write
@@ -16,13 +16,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # Install dependencies
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -48,12 +46,12 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
 
-          if [[ "$TAG" == arch-v* ]]; then
+          if [[ "$TAG" == arch-* ]]; then
             VARIANT="arch"
             LATEST_TAG="arch-latest"
             PDF="output/CAN_Reference_ARCH.pdf"
 
-          elif [[ "$TAG" == urc-v* ]]; then
+          elif [[ "$TAG" == urc-* ]]; then
             VARIANT="urc"
             LATEST_TAG="urc-latest"
             PDF="output/CAN_Reference_URC.pdf"
@@ -67,24 +65,46 @@ jobs:
           echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
           echo "pdf=$PDF" >> "$GITHUB_OUTPUT"
 
-          echo "Building $VARIANT documentation."
+      # Build all documentation
+      - name: Build ALL documentation
+        run: |
+          python scripts/build.py
 
-      # Build PDF
-      - name: Build documentation
+      # Build competition-specific documentation
+      - name: Build variant documentation
         run: |
           python scripts/build.py --${{ steps.variant.outputs.variant }}
 
-      # Publish versioned release
+      # Publish or update versioned release
       - name: Publish versioned release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            "${{ steps.variant.outputs.pdf }}" \
-            --title "CAN Reference ${{ steps.variant.outputs.variant }} - $GITHUB_REF_NAME" \
-            --generate-notes
+          TAG="$GITHUB_REF_NAME"
+          PDF="${{ steps.variant.outputs.pdf }}"
+          VARIANT="${{ steps.variant.outputs.variant }}"
 
-      # Update stable download release
+          ALL_PDF="output/CAN_Reference_ALL.pdf"
+          TITLE="CAN Reference ${VARIANT^^} - $TAG"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Updating existing release."
+
+            gh release upload "$TAG" \
+              "$ALL_PDF" "$PDF" \
+              --clobber
+
+            gh release edit "$TAG" --title "$TITLE"
+          else
+            echo "Creating new release."
+
+            gh release create "$TAG" \
+              "$ALL_PDF" "$PDF" \
+              --title "$TITLE" \
+              --generate-notes
+          fi
+
+      # Update stable download release alias
       - name: Update latest release alias
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -92,18 +112,18 @@ jobs:
           LATEST_TAG="${{ steps.variant.outputs.latest_tag }}"
           PDF="${{ steps.variant.outputs.pdf }}"
           VARIANT="${{ steps.variant.outputs.variant }}"
+          ALL_PDF="output/CAN_Reference_ALL.pdf"
 
-          # Remove the previous stable release and its tag.
+          # Remove previous alias and tag.
           gh release delete "$LATEST_TAG" --yes --cleanup-tag || true
-          git push origin --delete "$LATEST_TAG" || true
 
-          # Recreate the stable tag at this release's commit.
+          # Recreate alias at the current commit.
           git tag -f "$LATEST_TAG" "$GITHUB_SHA"
           git push origin "refs/tags/$LATEST_TAG" --force
 
-          # Publish the new stable download.
+          # Publish updated downloads.
           gh release create "$LATEST_TAG" \
-            "$PDF" \
+            "$ALL_PDF" "$PDF" \
             --title "Latest CAN Reference - ${VARIANT^^}" \
-            --notes "Latest published ${VARIANT^^} CAN Reference. See the versioned releases for previous editions." \
+            --notes "Latest published ${VARIANT^^} and combined CAN Reference documentation." \
             --prerelease
