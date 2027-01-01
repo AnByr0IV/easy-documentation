@@ -1,117 +1,109 @@
 
-name: Build Documentation
+name: Build CAN Reference
 
 on:
   push:
-    branches:
-      - main
     tags:
-      - 'v*.*.*'
-
-  pull_request:
-    branches:
-      - main
-
-  workflow_dispatch:
+      - 'arch-v*'
+      - 'urc-v*'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  # ===========================================================================
-  # Build and validate documentation
-  # ===========================================================================
   build:
-    name: Build CAN Reference
+    name: Build and publish CAN Reference
     runs-on: ubuntu-latest
 
     steps:
+      # Checkout repository
       - name: Checkout repository
-        uses: actions/checkout@v6
-
-      # -----------------------------------------------------------------------
-      # Python
-      # -----------------------------------------------------------------------
-      - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/checkout@v4
         with:
-          python-version: '3.14'
-          cache: pip
-          cache-dependency-path: requirements.txt
+          fetch-depth: 0
+
+      # Install dependencies
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Pandoc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pandoc
+
+      - name: Install Typst
+        uses: typst-community/setup-typst@v5
 
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      # -----------------------------------------------------------------------
-      # Documentation tools
-      # -----------------------------------------------------------------------
-      - name: Set up Pandoc
-        uses: pandoc/actions/setup@v1
-        with:
-          version: '3.8.3'
-
-      - name: Set up Typst
-        uses: typst-community/setup-typst@v5
-
-      - name: Display tool versions
+      # Determine documentation variant
+      - name: Determine documentation variant
+        id: variant
+        shell: bash
         run: |
-          python --version
-          pandoc --version
-          typst --version
+          TAG="${GITHUB_REF_NAME}"
 
-      # -----------------------------------------------------------------------
-      # Build
-      # -----------------------------------------------------------------------
-      - name: Generate documentation
-        run: python scripts/build.py
+          if [[ "$TAG" == arch-v* ]]; then
+            VARIANT="arch"
+            LATEST_TAG="arch-latest"
+            PDF="output/CAN_Reference_ARCH.pdf"
 
-      # -----------------------------------------------------------------------
-      # Temporary build artifacts
-      # -----------------------------------------------------------------------
-      - name: Upload PDF artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: CAN-Reference-PDF
-          path: output/CAN_Reference.pdf
-          if-no-files-found: error
-          retention-days: 30
+          elif [[ "$TAG" == urc-v* ]]; then
+            VARIANT="urc"
+            LATEST_TAG="urc-latest"
+            PDF="output/CAN_Reference_URC.pdf"
 
-      - name: Upload Markdown artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: CAN-Reference-Markdown
-          path: output/CAN_Reference.md
-          if-no-files-found: error
-          retention-days: 30
+          else
+            echo "Unsupported release tag: $TAG"
+            exit 1
+          fi
 
-  # ===========================================================================
-  # Publish GitHub Release
-  # ===========================================================================
-  release:
-    name: Publish Documentation Release
-    runs-on: ubuntu-latest
+          echo "variant=$VARIANT" >> "$GITHUB_OUTPUT"
+          echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
+          echo "pdf=$PDF" >> "$GITHUB_OUTPUT"
 
-    needs: build
+          echo "Building $VARIANT documentation."
 
-    # Only publish when a version tag is pushed.
-    if: startsWith(github.ref, 'refs/tags/v')
+      # Build PDF
+      - name: Build documentation
+        run: |
+          python scripts/build.py --${{ steps.variant.outputs.variant }}
 
-    permissions:
-      contents: write
+      # Publish versioned release
+      - name: Publish versioned release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "${{ steps.variant.outputs.pdf }}" \
+            --title "CAN Reference ${{ steps.variant.outputs.variant }} - $GITHUB_REF_NAME" \
+            --generate-notes
 
-    steps:
-      - name: Download generated PDF
-        uses: actions/download-artifact@v4
-        with:
-          name: CAN-Reference-PDF
-          path: output/
+      # Update stable download release
+      - name: Update latest release alias
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          LATEST_TAG="${{ steps.variant.outputs.latest_tag }}"
+          PDF="${{ steps.variant.outputs.pdf }}"
+          VARIANT="${{ steps.variant.outputs.variant }}"
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          files: |
-            output/CAN_Reference.pdf
+          # Remove the previous stable release and its tag.
+          gh release delete "$LATEST_TAG" --yes --cleanup-tag || true
+          git push origin --delete "$LATEST_TAG" || true
+
+          # Recreate the stable tag at this release's commit.
+          git tag -f "$LATEST_TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$LATEST_TAG" --force
+
+          # Publish the new stable download.
+          gh release create "$LATEST_TAG" \
+            "$PDF" \
+            --title "Latest CAN Reference - ${VARIANT^^}" \
+            --notes "Latest published ${VARIANT^^} CAN Reference. See the versioned releases for previous editions." \
+            --prerelease
