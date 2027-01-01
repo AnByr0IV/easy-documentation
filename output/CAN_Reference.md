@@ -22,7 +22,9 @@ This is the CAN documentation for Project A.
 |---|---|---|
 | Heartbeat | 0x701 | Node heartbeat |
 
----
+```{=typst}
+#pagebreak()
+```
 
 
 <!-- Source: project_b/can_guide.md -->
@@ -46,5 +48,20 @@ This is the CAN documentation for Project B.
 |---|---|---|
 | Heartbeat | 0x702 | Node heartbeat |
 
----
+![space](project_b/images/space.jpg)
+
+```{=typst}
+#pagebreak()
+```
+
+
+<!-- Source: project_c/can_guide.md -->
+
+# Project C
+
+Hello!
+
+```{=typst}
+#pagebreak()
+```
 

@@ -1,8 +1,9 @@
-
 from pathlib import Path
 from datetime import date
 import subprocess
 import yaml
+import re
+import posixpath
 
 # ---------------------------------- Configs --------------------------------- #
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -102,6 +103,31 @@ def synchronise_guide_order(discovered_guides):
 
     return ordered_guides
 
+def rebase_image_paths(markdown, guide_path):
+    """Rebase image paths relative to the repository root."""
+
+    guide_directory = Path(guide_path).parent.as_posix()
+
+    pattern = re.compile(r'(!\[[^\]]*\]\()([^\s)]+)([^)]*\))')
+
+    def replace_path(match):
+        image_path = match.group(2)
+
+        # Leave absolute URLs and absolute paths unchanged.
+        if image_path.startswith(("http://", "https://", "data:", "/", "#")):
+            return match.group(0)
+
+        # Convert the guide-relative path into a repository-relative path.
+        image_path = image_path.removeprefix("./")
+        image_path = posixpath.normpath(
+            posixpath.join(guide_directory, image_path)
+        )
+
+        return f"{match.group(1)}{image_path}{match.group(3)}"
+
+    return pattern.sub(replace_path, markdown)
+
+
 
 # ------------------------ collate guide into one doc ------------------------ #
 def collate_guides(ordered_guides):
@@ -120,13 +146,17 @@ def collate_guides(ordered_guides):
 
             print(f"Adding: {guide_path}")
 
+            markdown = guide.read_text(encoding="utf-8")
+
+            # Rebase image paths for the combined master document.
+            markdown = rebase_image_paths(markdown, guide_path)
+
             master.write(f"\n<!-- Source: {guide_path} -->\n\n")
-            master.write(guide.read_text(encoding="utf-8"))
-            master.write("\n\n---\n\n")
+            master.write(markdown)
+            master.write("\n\n```{=typst}\n#pagebreak()\n```\n\n")
 
     print(f"Collated {len(ordered_guides)} guides.")
     print(f"Markdown output: {OUTPUT_MD}")
-
 
 # --------------------- Generate PDF using Pandoc & Typst -------------------- #
 def generate_pdf():
@@ -155,13 +185,9 @@ def generate_pdf():
 # ---------------------------------------------------------------------------- #
 def main():
     discovered_guides = discover_guides()
-
     ordered_guides = synchronise_guide_order(discovered_guides)
-
     collate_guides(ordered_guides)
-
     generate_pdf()
 
-
 if __name__ == "__main__":
-    main()
+    main(

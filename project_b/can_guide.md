@@ -16,3 +16,5 @@ This is the CAN documentation for Project B.
 | Message | COB-ID | Description |
 |---|---|---|
 | Heartbeat | 0x702 | Node heartbeat |
+
+![space](images/space.jpg)

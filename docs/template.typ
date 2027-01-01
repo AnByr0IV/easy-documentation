@@ -4,8 +4,8 @@
 // ============================================================================
 
 #let horizontalrule = line(
-  start: (25%, 0%),
-  end: (75%, 0%)
+  start: (0%, 0%),
+  end: (100%, 0%)
 )
 
 #show terms: it => {
@@ -23,6 +23,9 @@
   inset: 6pt,
   stroke: none
 )
+
+// Default width for embedded images
+#set image(width: 50%)
 
 #show figure.where(
   kind: table
