@@ -190,4 +190,4 @@ def main():
     generate_pdf()
 
 if __name__ == "__main__":
-    main(
+    main()
